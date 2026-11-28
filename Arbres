@@ -55,6 +55,10 @@
     }
 
     function creer() {
+      if (!peutGerer()) {
+        alert("Seul le propriétaire de l'arbre peut créer un nouvel arbre. Si c'est toi et que tu es bien connecté, patiente quelques secondes puis réessaie.");
+        return;
+      }
       const nom = (prompt("Nom du nouvel arbre (par exemple « Famille Dupont ») :", "") || "").trim().slice(0, 80);
       if (!nom) return;
       const t = { id: "a" + Date.now().toString(36), nom: nom, date: new Date().toISOString(), aPousser: true };
@@ -173,8 +177,6 @@
       if (!comptes) compter();
       zone.innerHTML = "";
       const gere = peutGerer();
-      const bouton = el("btn-nouvel-arbre");
-      if (bouton) bouton.style.display = gere ? "inline-block" : "none";
       for (const t of triees().filter(x => !autorisees || autorisees.includes(x.id))) {
         const ligne = document.createElement("div");
         ligne.className = "ligne-arbre";
@@ -243,6 +245,13 @@
       afficherArbre();
     }
 
+    // bouton de la page Arbre : la personne actuellement au centre devient le point de départ
+    function centreActuelDevient() {
+      if (!courant || !personneCentrale) return;
+      definirCentre(personneCentrale);
+      alert((personneCentrale.prenom + " " + personneCentrale.nom).trim() + " est maintenant le point de départ de cet arbre pour ton compte.");
+    }
+
     function definirCentre(p) {
       if (!courant || !p) return;
       centres[courant.id] = p.id;
@@ -290,8 +299,8 @@
       const l = el("ligne-centre");
       if (!l) return;
       const p = centreDepart();
-      l.textContent = !personnes.length ? "" :
-        p ? "🎯 Point de départ : " + (p.prenom + " " + p.nom).trim() + " — changer" : "🎯 Choisir le point de départ de l'arbre";
+      l.style.display = personnes.length ? "inline-block" : "none";
+      l.textContent = p ? "🎯 Point de départ : " + (p.prenom + " " + p.nom).trim() + " (changer)" : "🎯 Choisir le point de départ de l'arbre";
     }
 
     function utilisateurChange(email) {
@@ -343,7 +352,7 @@
     window.arbres = {
       demarrer: demarrer, menu: menu, ouvrir: ouvrir, creer: creer,
       rendreMenu: rendreMenu, majDistante: majDistante, placerCompte: placerCompte,
-      choisirCentre: choisirCentre, definirCentre: definirCentre, centreDepart: centreDepart,
+      choisirCentre: choisirCentre, definirCentre: definirCentre, centreActuelDevient: centreActuelDevient, centreDepart: centreDepart,
       majAccueil: majAccueil, verifierCentre: verifierCentre,
       utilisateurChange: utilisateurChange, centresRecus: centresRecus, effacerLocal: effacerLocal,
       accesRecus: accesRecus, arbreInterdit: arbreInterdit, pousser: pousser,
