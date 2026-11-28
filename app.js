@@ -1,4 +1,4 @@
-    let personnes = JSON.parse(localStorage.getItem("personnes")) || [];
+    let personnes = JSON.parse(localStorage.getItem(window.cleArbre ? cleArbre("personnes") : "personnes")) || [];
     let derniereSuppression = null;
     let choixAjout = { pere: "", mere: "", conjoint: "", conjoint2: "" };
     let selecteurEnfants = null;
@@ -6,7 +6,7 @@
     const champsAjout = {};
     let datesMariage = null;
 
-    const PAGES = ["accueil", "ajouter", "rechercher", "arbre"];
+    const PAGES = ["accueil", "ajouter", "rechercher", "arbre", "arbres"];
 
     const LARGEUR_BOITE = 150;
     const HAUTEUR_BOITE = 80;
@@ -56,6 +56,7 @@
       for (const p of PAGES) {
         document.getElementById("page-" + p).style.display = (p === nom) ? "block" : "none";
       }
+      if (window.arbres) arbres.placerCompte(nom);
       if (nom === "arbre") afficherArbre();
       window.scrollTo(0, 0);
     }
@@ -73,7 +74,7 @@
 
     function sauvegarder() {
       try {
-        localStorage.setItem("personnes", JSON.stringify(personnes));
+        localStorage.setItem(window.cleArbre ? cleArbre("personnes") : "personnes", JSON.stringify(personnes));
       } catch (e) {
         alert("Stockage plein : impossible d'enregistrer. Retire quelques photos ou exporte ton arbre.");
       }
@@ -98,11 +99,13 @@
     }
 
     function ecrireMariage(a, b, d) {
-      const garde = d && (d.a || d.m || d.j);
+      const garde = d && (d.a || d.m || d.j || d.div);
       for (const [x, y] of [[a, b], [b, a]]) {
         if (garde) {
           x.mariages = x.mariages || {};
-          x.mariages[y.id] = { j: d.j || "", m: d.m || "", a: d.a || "" };
+          const r = { j: d.j || "", m: d.m || "", a: d.a || "" };
+          if (d.div) { r.div = 1; r.dj = d.dj || ""; r.dm = d.dm || ""; r.da = d.da || ""; }
+          x.mariages[y.id] = r;
         } else if (x.mariages) {
           delete x.mariages[y.id];
         }
@@ -114,16 +117,49 @@
       return d ? formatDate(d.j, d.m, d.a) : "";
     }
 
-    // champs jour / mois / année pour un mariage
+    // divorce : même fiche que le mariage, avec div = 1 et une date facultative (dj, dm, da)
+    function estDivorce(a, b) {
+      const d = lireMariage(a, b);
+      return !!(d && d.div);
+    }
+    function texteDivorce(a, b) {
+      const d = lireMariage(a, b);
+      return d && d.div ? formatDate(d.dj, d.dm, d.da) : "";
+    }
+
+    // champs jour / mois / année pour un mariage, avec case « divorcés » et date de divorce
     function creerDateMariage(etiquette, a, b) {
       const d = (a && b && lireMariage(a, b)) || {};
       const champ = creerDate(etiquette, { mariage: d.a, mariageMois: d.m, mariageJour: d.j }, "mariage");
+      const dateDiv = creerDate(etiquette.replace("mariage", "divorce"),
+        { divorce: d.da, divorceMois: d.dm, divorceJour: d.dj }, "divorce");
+      const ligneDiv = document.createElement("label");
+      ligneDiv.style.cssText = "display:block;margin:4px 0";
+      const case_ = document.createElement("input");
+      case_.type = "checkbox";
+      case_.style.cssText = "width:auto;margin-right:8px";
+      case_.checked = !!d.div;
+      ligneDiv.append(case_, "Divorcés");
+      const majDiv = () => { dateDiv.conteneur.style.display = case_.checked ? "block" : "none"; };
+      case_.onchange = majDiv;
+      majDiv();
+      const enveloppe = document.createElement("div");
+      enveloppe.append(champ.conteneur, ligneDiv, dateDiv.conteneur);
+      champ.conteneur = enveloppe;
       champ.lire = () => {
         const tmp = {};
         appliquerDate(tmp, "mariage", champ.jour.value, champ.mois.value, champ.annee.value);
-        return { j: tmp.mariageJour, m: tmp.mariageMois, a: tmp.mariage };
+        const r = { j: tmp.mariageJour, m: tmp.mariageMois, a: tmp.mariage };
+        if (case_.checked) {
+          appliquerDate(tmp, "divorce", dateDiv.jour.value, dateDiv.mois.value, dateDiv.annee.value);
+          r.div = 1; r.dj = tmp.divorceJour; r.dm = tmp.divorceMois; r.da = tmp.divorce;
+        }
+        return r;
       };
-      champ.vider = () => { champ.jour.value = ""; champ.mois.value = ""; champ.annee.value = ""; };
+      champ.vider = () => {
+        for (const c of [champ, dateDiv]) { c.jour.value = ""; c.mois.value = ""; c.annee.value = ""; }
+        case_.checked = false; majDiv();
+      };
       return champ;
     }
 
@@ -612,7 +648,7 @@
       const blob = new Blob([texte], { type: "application/json" });
       const lien = document.createElement("a");
       lien.href = URL.createObjectURL(blob);
-      lien.download = "arbre.json";
+      lien.download = (window.ARBRE ? "arbre-" + (window.ARBRE.nom.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "sans-nom") : "arbre") + ".json";
       lien.click();
     }
 
@@ -872,7 +908,11 @@
       if (epoux.length > 0) {
         epoux.forEach((c, i) => {
           const t = texteMariage(personne, c);
-          if (t) lignesConj[epoux.length === 1 ? 0 : i].append(" — marié(e) le " + t);
+          const div = estDivorce(personne, c);
+          const td = texteDivorce(personne, c);
+          let txt = t ? " — marié(e) le " + t : (div ? " — marié(e)" : "");
+          if (div) txt += ", divorcé(e)" + (td ? " le " + td : "");
+          if (txt) lignesConj[epoux.length === 1 ? 0 : i].append(txt);
         });
       }
 
@@ -922,8 +962,16 @@
         rechercher();
       };
 
+      const depart = document.createElement("button");
+      depart.textContent = "🎯 Point de départ";
+      depart.title = "Ouvrir l'arbre centré sur cette personne (pour ton compte)";
+      depart.onclick = () => {
+        arbres.definirCentre(personne);
+        alert(libelle(personne) + " est maintenant le point de départ de cet arbre pour ton compte.");
+      };
+
       const actions = document.createElement("div");
-      actions.append(modifier, voir, sup);
+      actions.append(modifier, voir, depart, sup);
       fiche.appendChild(actions);
     }
 
@@ -1148,6 +1196,7 @@
       document.getElementById("compteur").textContent =
         n === 0 ? "Aucune personne enregistrée" : "👥 " + n + " personne" + (n > 1 ? "s" : "") + " enregistrée" + (n > 1 ? "s" : "");
       afficherArbre();
+      if (window.arbres) { arbres.majAccueil(); arbres.verifierCentre(); }
       const visible = derniereSuppression ? "inline" : "none";
       document.getElementById("annuler").style.display = visible;
       document.getElementById("annuler-recherche").style.display = visible;
@@ -1782,7 +1831,7 @@
         return;
       }
       if (!racineArbre || !personnes.includes(racineArbre)) {
-        racineArbre = personnes[0];
+        racineArbre = (window.arbres && arbres.centreDepart()) || personnes[0];
         ouverts = null;
         personneCentrale = null;
       }
@@ -1909,38 +1958,46 @@
           dejaMaries.add(cle);
           const geo = geoLien(p, c);
           const num = numeroMariage(p, c);
+          const div = estDivorce(p, c);
           if (geo.adj) {
             const l = document.createElementNS(svgNS, "line");
             l.setAttribute("x1", geo.x1); l.setAttribute("y1", geo.y1);
             l.setAttribute("x2", geo.x2); l.setAttribute("y2", geo.y2);
-            l.setAttribute("stroke", "#c2185b");
+            l.setAttribute("stroke", div ? "#757575" : "#c2185b");
             l.setAttribute("stroke-width", "2");
+            if (div) l.setAttribute("stroke-dasharray", "6 4");
             svg.appendChild(l);
             const dm = texteMariage(p, c);
             const anM = dm ? dm.split("/").pop() : "";
             let haut = geo.my - 16;
             if (anM && anM !== "?") { texteSvg(geo.mx, haut, anM, 10, "#c2185b"); haut -= 13; }
             if (num) texteSvg(geo.mx, haut, num, 13, "#c2185b");
-            if (dm) {
+            if (div) {
+              const td = texteDivorce(p, c);
+              const anD = td ? td.split("/").pop() : "";
+              texteSvg(geo.mx, geo.my + 14, "div." + (anD && anD !== "?" ? " " + anD : ""), 10, "#757575");
+            }
+            if (dm || div) {
               const tip = document.createElementNS(svgNS, "title");
-              tip.textContent = "Mariage : " + dm;
+              tip.textContent = (dm ? "Mariage : " + dm : "Mariage") + (div ? " — divorce" + (texteDivorce(p, c) ? " : " + texteDivorce(p, c) : "") : "");
               svg.lastChild.appendChild(tip);
             }
           } else {
             const ch = document.createElementNS(svgNS, "path");
             ch.setAttribute("d", geo.chemin);
             ch.setAttribute("fill", "none");
-            ch.setAttribute("stroke", "#c2185b");
+            ch.setAttribute("stroke", div ? "#757575" : "#c2185b");
             ch.setAttribute("stroke-width", "2");
-            ch.setAttribute("stroke-dasharray", "7 4");
+            ch.setAttribute("stroke-dasharray", div ? "2 5" : "7 4");
             svg.appendChild(ch);
             const rond = document.createElementNS(svgNS, "circle");
             rond.setAttribute("cx", geo.mx); rond.setAttribute("cy", geo.my); rond.setAttribute("r", 11);
             rond.setAttribute("fill", "white");
-            rond.setAttribute("stroke", "#c2185b");
+            rond.setAttribute("stroke", div ? "#757575" : "#c2185b");
             rond.setAttribute("stroke-width", "2");
             svg.appendChild(rond);
-            texteSvg(geo.mx, geo.my + 5, num ? num : "♥", 13, "#c2185b");
+            if (div) texteSvg(geo.mx, geo.my + 3, "div", 9, "#757575");
+            else texteSvg(geo.mx, geo.my + 5, num ? num : "♥", 13, "#c2185b");
           }
         }
       }
@@ -2056,11 +2113,11 @@
         d.style.top = pf.y + "px";
         d.style.width = LARGEUR_BOITE + "px";
         d.style.height = HAUTEUR_BOITE + "px";
-        d.title = "Marié(e) à " + libelle(f.ref) + " — toucher pour y aller";
+        d.title = (estDivorce(f.proprio, f.ref) ? "Divorcé(e) de " : "Marié(e) à ") + libelle(f.ref) + " — toucher pour y aller";
         const t = document.createElement("div");
         t.className = "texte";
         const petit = document.createElement("span");
-        petit.textContent = "⚭ marié(e) à";
+        petit.textContent = estDivorce(f.proprio, f.ref) ? "divorcé(e) de" : "⚭ marié(e) à";
         const nm = document.createElement("strong");
         nm.textContent = (f.ref.prenom + " " + f.ref.nom).trim();
         t.append(petit, nm);
@@ -2226,6 +2283,7 @@
     }, { passive: true });
 
     afficher();
+    if (window.arbres) arbres.demarrer();
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js");
