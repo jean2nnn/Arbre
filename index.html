@@ -115,10 +115,10 @@
   </div>
 
   <div id="page-accueil">
-    <p style="margin:0 0 4px"><button class="petit secondaire" onclick="arbres.menu()">← Mes arbres</button></p>
+    <p style="margin:0 0 4px"><button onclick="arbres.menu()">🌳 Mes arbres (changer ou créer un arbre)</button></p>
     <h1 id="titre-arbre">Mon arbre généalogique</h1>
     <p id="compteur" style="text-align:center;font-size:1.1em;color:#1b5e20;margin:0"></p>
-    <p id="ligne-centre" onclick="arbres.choisirCentre()" style="font-size:0.95em;color:#37474f;margin:4px 14px 0;cursor:pointer"></p>
+    <p style="margin:6px 0 0"><button id="ligne-centre" onclick="arbres.choisirCentre()" style="display:none"></button></p>
     <div id="hote-compte-accueil">
       <div id="barre-compte">
         <p id="statut-sync" onclick="if (window.synchro) synchro.ouvrirConnexion()"></p>
@@ -191,6 +191,7 @@
     <button onclick="aller('accueil')">← Accueil</button>
     <button onclick="retourArbre()">↩ Retour</button>
     <button onclick="basculerPlein()">⛶ Plein écran</button>
+    <button onclick="arbres.centreActuelDevient()" title="La personne au centre devient le point de départ">🎯 Point de départ ici</button>
     <h2>Arbre</h2>
     <div id="choix-aller"></div>
     <p>
