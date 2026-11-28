@@ -79,6 +79,24 @@
     #ecran-connexion button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; padding: 8px; }
     #cx-message { min-height: 1.2em; font-size: 0.92em; margin: 4px 0; }
     #btn-demandes { display: none; }
+    #ecran-centre { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 900; align-items: center; justify-content: center; overflow: auto; padding: 16px; box-sizing: border-box; background: rgba(30,40,30,0.55); }
+    #ecran-centre .carte { width: 100%; max-width: 420px; background: #fff; border-radius: 20px; padding: 18px 18px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); box-sizing: border-box; }
+    #ecran-centre button { display: block; width: 100%; margin: 8px 0; padding: 12px; }
+    #ecran-centre button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; padding: 8px; }
+    #ecran-droits { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1100; align-items: center; justify-content: center; overflow: auto; padding: 16px; box-sizing: border-box; background: rgba(30,40,30,0.55); }
+    #ecran-droits .carte { width: 100%; max-width: 420px; background: #fff; border-radius: 20px; padding: 18px 18px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); box-sizing: border-box; }
+    #ecran-droits button { display: block; width: 100%; margin: 8px 0; padding: 12px; }
+    #ecran-droits button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; padding: 8px; }
+    #dr-liste label { display: block; padding: 7px 0; overflow-wrap: anywhere; }
+    #dr-liste input { width: auto; margin-right: 8px; }
+    #page-arbres h1 { text-align: center; }
+    .ligne-arbre { display: flex; gap: 6px; align-items: stretch; margin: 8px 14px; }
+    .ligne-arbre .ouvrir { flex: 1; text-align: left; padding: 14px; overflow-wrap: anywhere; }
+    button.petit { padding: 8px 12px; font-size: 0.9em; }
+    button.secondaire { background: #fb8c00; }
+    button.danger { background: #c62828; }
+    #barre-compte { text-align: center; }
+    #barre-compte button { background: #607d8b; }
     #ecran-admin { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; align-items: flex-start; justify-content: center; overflow: auto; padding: 16px; box-sizing: border-box; background: linear-gradient(180deg, #e8f5e9 0%, #fbf7ee 60%, #fdf3e3 100%); }
     #ecran-admin .carte { width: 100%; max-width: 520px; background: rgba(255,255,255,0.92); border-radius: 20px; padding: 18px 18px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); box-sizing: border-box; }
     .adm-ligne { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #e0e6dc; }
@@ -88,12 +106,26 @@
 </head>
 <body>
 
+  <div id="page-arbres" style="display:none">
+    <h1>Mes arbres</h1>
+    <div id="hote-compte-arbres"></div>
+    <div id="liste-arbres"></div>
+    <p><button id="btn-nouvel-arbre" onclick="arbres.creer()">➕ Nouvel arbre</button></p>
+    <p style="font-size:0.9em;color:#37474f;margin:6px 14px">Chaque arbre est indépendant. Le propriétaire choisit qui a accès à quel arbre.</p>
+  </div>
+
   <div id="page-accueil">
-    <h1>Mon arbre généalogique</h1>
+    <p style="margin:0 0 4px"><button class="petit secondaire" onclick="arbres.menu()">← Mes arbres</button></p>
+    <h1 id="titre-arbre">Mon arbre généalogique</h1>
     <p id="compteur" style="text-align:center;font-size:1.1em;color:#1b5e20;margin:0"></p>
-    <p id="statut-sync" onclick="if (window.synchro) synchro.ouvrirConnexion()"></p>
-    <p style="margin:2px 0 0"><button id="btn-deconnexion" onclick="if (window.synchro) synchro.deconnecter()">Se déconnecter</button></p>
-    <p style="margin:6px 0 0"><button id="btn-demandes" onclick="if (window.synchro) synchro.ouvrirAdmin()">🔔 Accès à l'arbre</button></p>
+    <p id="ligne-centre" onclick="arbres.choisirCentre()" style="font-size:0.95em;color:#37474f;margin:4px 14px 0;cursor:pointer"></p>
+    <div id="hote-compte-accueil">
+      <div id="barre-compte">
+        <p id="statut-sync" onclick="if (window.synchro) synchro.ouvrirConnexion()"></p>
+        <p style="margin:2px 0 0"><button id="btn-deconnexion" onclick="if (window.synchro) synchro.deconnecter()">Se déconnecter</button></p>
+        <p style="margin:6px 0 0"><button id="btn-demandes" onclick="if (window.synchro) synchro.ouvrirAdmin()">🔔 Accès à l'arbre</button></p>
+      </div>
+    </div>
     <div class="menu">
       <button onclick="aller('ajouter')">Ajouter</button>
       <button onclick="aller('rechercher')">Rechercher</button>
@@ -227,6 +259,26 @@
     </div>
   </div>
 
+  <div id="ecran-centre">
+    <div class="carte">
+      <h2 style="margin-top:0">🎯 Sur qui centrer l'arbre ?</h2>
+      <p style="margin:6px 0">Choisis la personne sur laquelle l'arbre s'ouvrira à chaque démarrage (par exemple toi). Tu pourras la changer à tout moment depuis l'accueil.</p>
+      <div id="centre-choix"></div>
+      <button id="centre-ok" type="button">Valider</button>
+      <button id="centre-plus-tard" type="button" class="lien">Plus tard</button>
+    </div>
+  </div>
+
+  <div id="ecran-droits">
+    <div class="carte">
+      <h2 id="dr-titre" style="margin-top:0">Arbres accessibles</h2>
+      <div id="dr-liste"></div>
+      <button id="dr-ok" type="button">Valider</button>
+      <button id="dr-annuler" type="button" class="lien">Annuler</button>
+    </div>
+  </div>
+
+  <script src="arbres.js"></script>
   <script src="app.js"></script>
 
   <script src="synchro.js"></script>
