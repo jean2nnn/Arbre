@@ -24,9 +24,13 @@
     const EMAILJS_MODELE = "";
     const EMAILJS_CLE = "";
 
-    const CLE_INIT = "syncInit";
-    const CLE_BASE = "baseSynchro";
-    const CLE_COPIE = "sauvegardeAvantSynchro";
+    // L'arbre ouvert (null = menu « Mes arbres »). Le principal garde les clés et la collection d'origine.
+    const T = window.ARBRE || null;
+    const cleA = window.cleArbre || (k => k);
+    const CLE_INIT = cleA("syncInit");
+    const CLE_BASE = cleA("baseSynchro");
+    const CLE_COPIE = cleA("sauvegardeAvantSynchro");
+    const CLE_PERSONNES = cleA("personnes");
 
     const lire = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const ecrire = (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } };
@@ -56,7 +60,7 @@
     const H_ABSENT = h(undefined);
     function baseDe(o) { const r = {}; for (const k of Object.keys(o)) r[k] = h(o[k]); return r; }
     function sauverBase() { ecrire(CLE_BASE, JSON.stringify(B)); }
-    function sauverLocal() { ecrire("personnes", JSON.stringify(personnes)); }
+    function sauverLocal() { ecrire(CLE_PERSONNES, JSON.stringify(personnes)); }
 
     function egal(a, b) {
       const ka = Object.keys(a), kb = Object.keys(b);
@@ -178,12 +182,16 @@
       envoyer(ops);
     }
 
+    const principal = () => T && T.id === "principal";
+    const docPersonne = id => principal() ? S.F.doc(S.db, "personnes", id) : S.F.doc(S.db, "arbres", T.id, "personnes", id);
+    const collPersonnes = () => principal() ? S.F.collection(S.db, "personnes") : S.F.collection(S.db, "arbres", T.id, "personnes");
+
     function envoyer(ops) {
       const F = S.F;
       for (let i = 0; i < ops.length; i += 400) {
         const b = F.writeBatch(S.db);
         for (const op of ops.slice(i, i + 400)) {
-          const ref = F.doc(S.db, "personnes", op.id);
+          const ref = docPersonne(op.id);
           if (op.t === "del") { b.delete(ref); continue; }
           const data = {};
           for (const k of op.champs) data[k] = (k in op.doc) ? op.doc[k] : F.deleteField();
@@ -264,21 +272,66 @@
             "👥 " + n + " personne" + (n > 1 ? "s" : "") + " enregistrée" + (n > 1 ? "s" : "");
         }
       } catch (e) { console.error(e); }
+      if (window.arbres) { try { window.arbres.verifierCentre(); } catch (e) { console.error(e); } }
     }
 
     // ---------- écoute de l'arbre en ligne ----------
+    function erreurEcoute(err) {
+      console.error(err);
+      if (S.unsub) { try { S.unsub(); } catch (e) {} }
+      S.unsub = null;
+      if (err && err.code === "permission-denied") { S.refus = true; proposerAcces(); }
+      majStatut();
+    }
+
+    // refus sur les fiches d'UN arbre : soit l'adresse n'a aucun accès, soit pas à cet arbre
+    async function erreurArbre(err) {
+      if (err && err.code === "permission-denied") {
+        try {
+          const s = await delaiPrive(S.F.getDoc(S.F.doc(S.db, "acces", emailMin())), 6000);
+          if (s.exists()) {
+            if (S.unsub) { try { S.unsub(); } catch (e) {} }
+            S.unsub = null;
+            if (window.arbres) window.arbres.arbreInterdit();
+            return;
+          }
+        } catch (e) { console.warn(e); }
+      }
+      erreurEcoute(err);
+    }
+
     function demarrer() {
       if (S.unsub) return;
-      S.refus = false; S.pret = false; S.serveurVu = false;
-      S.unsub = S.F.onSnapshot(S.F.collection(S.db, "personnes"), { includeMetadataChanges: true },
-        snap => { try { traiterSnapshot(snap); } catch (e) { console.error(e); } },
-        err => {
-          console.error(err);
-          if (S.unsub) { try { S.unsub(); } catch (e) {} }
-          S.unsub = null;
-          if (err && err.code === "permission-denied") { S.refus = true; proposerAcces(); }
-          majStatut();
-        });
+      S.refus = false; S.pret = false; S.serveurVu = false; S.menuVu = false;
+      const F = S.F;
+      const arrets = [];
+      const email = emailMin();
+      // la liste des arbres (toujours) et les points de départ de ce compte
+      arrets.push(F.onSnapshot(F.collection(S.db, "arbres"), { includeMetadataChanges: true }, snap => {
+        try {
+          const serveur = !snap.metadata.fromCache;
+          if (!T) { S.serveur = serveur; if (serveur) S.menuVu = true; majStatut(); }
+          if (window.arbres) {
+            window.arbres.majDistante(snap.docs.map(d => Object.assign({ id: d.id, enAttente: d.metadata.hasPendingWrites }, d.data())), serveur);
+          }
+        } catch (e) { console.error(e); }
+      }, erreurEcoute));
+      // les arbres que ce compte peut ouvrir (fiche « acces » : liste « arbres », absente = tous)
+      arrets.push(F.onSnapshot(F.doc(S.db, "acces", email), { includeMetadataChanges: true }, snap => {
+        try {
+          const d = snap.exists() ? snap.data() : null;
+          if (window.arbres) window.arbres.accesRecus(email, d && Array.isArray(d.arbres) ? d.arbres : null, !snap.metadata.fromCache);
+        } catch (e) { console.error(e); }
+      }, err => console.warn(err)));
+      arrets.push(F.onSnapshot(F.doc(S.db, "utilisateurs", email), { includeMetadataChanges: true }, snap => {
+        try { if (window.arbres) window.arbres.centresRecus(email, snap.exists() ? snap.data() : null, !snap.metadata.fromCache); }
+        catch (e) { console.error(e); }
+      }, err => console.warn(err)));
+      if (T) {
+        arrets.push(F.onSnapshot(collPersonnes(), { includeMetadataChanges: true },
+          snap => { try { traiterSnapshot(snap); } catch (e) { console.error(e); } }, erreurArbre));
+      }
+      S.unsub = () => arrets.forEach(f => { try { f(); } catch (e) {} });
     }
 
     function arreter() {
@@ -298,6 +351,8 @@
       else if (!S.user) t = "☁️ Non connecté — touche ici pour te connecter";
       else if (S.refus) t = "⛔ Pas encore d'accès à l'arbre pour " + S.user.email + " — touche ici pour le demander";
       else if (!S.user.emailVerified) t = "✉️ Adresse e-mail à vérifier — touche ici";
+      else if (!T && !S.menuVu) t = navigator.onLine ? "⏳ Connexion…" : "📴 Hors ligne";
+      else if (!T) t = S.serveur ? "✅ Connecté : " + S.user.email : "📴 Hors ligne";
       else if (!S.pret) t = "⏳ Connexion à l'arbre en ligne…";
       else if (S.erreurEcriture) t = "⚠️ Une modification n'a pas pu être envoyée";
       else if (!S.serveur) t = "📴 Hors ligne — tes modifications seront envoyées au retour du réseau";
@@ -327,7 +382,10 @@
         verifierDemande();
       }
     }
-    function masquerEcran() { el("ecran-connexion").style.display = "none"; }
+    function masquerEcran() {
+      el("ecran-connexion").style.display = "none";
+      if (window.arbres) { try { window.arbres.verifierCentre(); } catch (e) {} }
+    }
 
     function texteErreur(e) {
       const c = e && e.code ? e.code : "";
@@ -402,8 +460,12 @@
 
     async function deconnecter() {
       if (!S.F) return;
-      const sur = S.pret && S.serveur && !S.enAttente && S.enVol === 0;
       if (!confirm("Te déconnecter ?")) return;
+      let sur = T ? (S.pret && S.serveur && !S.enAttente && S.enVol === 0) : (S.serveur && S.enVol === 0);
+      if (sur) {
+        // rien ne doit rester à envoyer, dans aucun arbre
+        try { await delaiPrive(S.F.waitForPendingWrites(S.db), 4000); } catch (e) { sur = false; }
+      }
       // on n'efface la copie locale que si tout est bien enregistré en ligne
       let effacer = false;
       if (sur) {
@@ -414,7 +476,8 @@
       arreter();
       try { await S.Au.signOut(S.auth); } catch (e) {}
       if (effacer) {
-        retirerCle("personnes"); retirerCle(CLE_BASE); retirerCle(CLE_INIT); retirerCle(CLE_COPIE);
+        if (window.arbres) window.arbres.effacerLocal();
+        retirerCle(CLE_PERSONNES); retirerCle(CLE_BASE); retirerCle(CLE_INIT); retirerCle(CLE_COPIE);
         try { await S.F.terminate(S.db); await S.F.clearIndexedDbPersistence(S.db); } catch (e) {}
         location.reload();
       }
@@ -422,6 +485,7 @@
 
     function utilisateurChange(user) {
       S.user = user;
+      if (window.arbres) window.arbres.utilisateurChange(user && user.emailVerified ? user.email.toLowerCase() : "");
       if (!user) {
         arreter();
         if (!S.ignore) montrerEcran("connexion");
@@ -579,6 +643,7 @@
       const n = S.demandes.length;
       b.textContent = "🔔 Accès à l'arbre" + (n ? " (" + n + " demande" + (n > 1 ? "s" : "") + ")" : "");
       b.style.background = n ? "#d81b60" : "";
+      if (window.arbres) { window.arbres.rendreMenu(); window.arbres.pousser(); }   // la gestion des arbres n'apparaît que pour le propriétaire
     }
 
     function ligneAdmin(titre, sous, boutons) {
@@ -614,7 +679,8 @@
       const za = el("adm-acces");
       za.textContent = S.acces.length ? "" : "Personne d'autre pour l'instant.";
       for (const a of S.acces) {
-        za.appendChild(ligneAdmin(a.nom || a.id, a.id, [["Prévenir", () => prevenirPersonne(a)], ["Retirer l'accès", () => retirerAcces(a), "secondaire"]]));
+        za.appendChild(ligneAdmin(a.nom || a.id, a.id + " — " + texteDroits(a),
+          [["Arbres", () => modifierDroits(a)], ["Prévenir", () => prevenirPersonne(a)], ["Retirer l'accès", () => retirerAcces(a), "secondaire"]]));
       }
     }
 
@@ -659,9 +725,64 @@
       a.remove();
     }
 
+    // ---------- droits par arbre ----------
+    function texteDroits(a) {
+      if (!Array.isArray(a.arbres)) return "tous les arbres";
+      const noms = new Map((window.arbres ? window.arbres.liste() : []).map(t => [t.id, t.nom]));
+      return a.arbres.length ? a.arbres.map(i => noms.get(i) || i).join(", ") : "aucun arbre";
+    }
+
+    // fenêtre « quels arbres ? » : renvoie { tous: true } ou { ids: [...] }, ou null si annulé
+    function choisirArbres(titre, ids) {
+      return new Promise(resolve => {
+        const arbresListe = window.arbres ? window.arbres.liste() : [];
+        el("dr-titre").textContent = titre;
+        const zone = el("dr-liste");
+        zone.innerHTML = "";
+        const ligne = (texte, coche, gras) => {
+          const l = document.createElement("label");
+          const c = document.createElement("input");
+          c.type = "checkbox"; c.checked = coche;
+          l.appendChild(c);
+          if (gras) { const b = document.createElement("b"); b.textContent = texte; l.appendChild(b); } else l.append(texte);
+          zone.appendChild(l);
+          return c;
+        };
+        const tous = ligne("Tous les arbres (y compris ceux créés plus tard)", !Array.isArray(ids), true);
+        const cases = arbresListe.map(t => ({ id: t.id, c: ligne(t.nom, !Array.isArray(ids) || ids.includes(t.id), false) }));
+        const maj = () => cases.forEach(x => { if (tous.checked) x.c.checked = true; x.c.disabled = tous.checked; });
+        tous.onchange = maj;
+        maj();
+        const fermer = r => { el("ecran-droits").style.display = "none"; resolve(r); };
+        el("dr-ok").onclick = () => {
+          if (tous.checked) { fermer({ tous: true }); return; }
+          const choisis = cases.filter(x => x.c.checked).map(x => x.id);
+          if (!choisis.length) { alert("Coche au moins un arbre, ou « Tous les arbres »."); return; }
+          fermer({ ids: choisis });
+        };
+        el("dr-annuler").onclick = () => fermer(null);
+        el("ecran-droits").style.display = "flex";
+      });
+    }
+
+    const donneesAcces = (a, choix) => {
+      const d = { email: a.id, nom: a.nom || "", date: a.date || new Date().toISOString() };
+      if (choix.ids) d.arbres = choix.ids;
+      return d;
+    };
+
+    async function modifierDroits(a) {
+      const choix = await choisirArbres("Arbres accessibles à " + (a.nom || a.id), a.arbres);
+      if (!choix) return;
+      try { await S.F.setDoc(S.F.doc(S.db, "acces", a.id), donneesAcces(a, choix)); }
+      catch (e) { alert("Erreur : " + ((e && e.code) || "inconnue")); }
+    }
+
     async function autoriser(d) {
+      const choix = await choisirArbres("Quels arbres pour " + (d.nom || d.id) + " ?", undefined);
+      if (!choix) return;
       try {
-        await S.F.setDoc(S.F.doc(S.db, "acces", d.id), { email: d.id, nom: d.nom || "", date: new Date().toISOString() });
+        await S.F.setDoc(S.F.doc(S.db, "acces", d.id), donneesAcces({ id: d.id, nom: d.nom }, choix));
         await S.F.deleteDoc(S.F.doc(S.db, "demandes", d.id));
       } catch (e) { alert("Erreur : " + ((e && e.code) || "inconnue")); return; }
       if (confirm("Accès autorisé ✔\n\nPrévenir " + (d.nom || d.id) + " par e-mail maintenant ?")) prevenirPersonne({ id: d.id, nom: d.nom });
@@ -693,7 +814,43 @@
     window.addEventListener("online", () => { if (!S.F) initFirebase(); majStatut(); });
     window.addEventListener("offline", majStatut);
 
+    // ---------- gestion des arbres et des points de départ ----------
+    const attendre = (p, ms) => delaiPrive(p, ms);
+    function pousserArbres(liste) {
+      if (!S.F || !S.user || !S.user.emailVerified) return Promise.reject(new Error("hors connexion"));
+      const F = S.F;
+      return Promise.all(liste.map(t => F.setDoc(F.doc(S.db, "arbres", t.id),
+        { nom: t.nom, date: t.date || new Date().toISOString() }, { merge: true })));
+    }
+    async function supprimerArbre(id) {
+      const F = S.F;
+      const snap = await attendre(F.getDocs(F.collection(S.db, "arbres", id, "personnes")), 15000);
+      const docs = snap.docs;
+      for (let i = 0; i < docs.length; i += 400) {
+        const b = F.writeBatch(S.db);
+        docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+        await attendre(b.commit(), 20000);
+      }
+      await attendre(F.deleteDoc(F.doc(S.db, "arbres", id)), 15000);
+    }
+    function enregistrerCentre(arbreId, personneId) {
+      if (!S.F || !S.user || !S.user.emailVerified) return;
+      const F = S.F;
+      F.setDoc(F.doc(S.db, "utilisateurs", emailMin()), { centres: { [arbreId]: personneId } }, { merge: true })
+        .catch(e => console.warn("point de départ", e));
+    }
+    function avantQuitter() {
+      if (!S.F || !S.db || !S.user) return Promise.resolve();
+      return delaiPrive(S.F.waitForPendingWrites(S.db), 1500).catch(() => {});
+    }
+
     window.synchro = {
+      pousserArbres: pousserArbres,
+      supprimerArbre: supprimerArbre,
+      enregistrerCentre: enregistrerCentre,
+      avantQuitter: avantQuitter,
+      estProprietaire: () => !!S.admin,
+      connecte: () => !!(S.user && S.user.emailVerified),
       apresSauvegarde: pousser,
       actif: () => !!(S.pret && S.user),
       ouvrirConnexion: ouvrirConnexion,
