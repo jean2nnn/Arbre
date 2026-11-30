@@ -90,6 +90,22 @@
     #dr-liste label { display: block; padding: 7px 0; overflow-wrap: anywhere; }
     #dr-liste input { width: auto; margin-right: 8px; }
     #page-arbres h1 { text-align: center; }
+    .barre-haut { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 4px; }
+    #page-accueil > .barre-haut button, #page-arbres > .barre-haut button { background: #607d8b; }
+    .burger { position: relative; font-size: 1.3em; padding: 6px 14px; line-height: 1; }
+    .burger.alerte::after { content: ""; position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; background: #d81b60; border: 2px solid #fff; }
+    #volet-fond { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 800; background: rgba(30,40,30,0.45); }
+    #volet-fond.ouvert { display: block; }
+    #volet { position: fixed; top: 0; right: 0; bottom: 0; width: min(300px, 82vw); z-index: 850; background: #fff; box-shadow: -4px 0 14px rgba(0,0,0,0.3); padding: 16px; box-sizing: border-box; overflow: auto; transform: translateX(105%); visibility: hidden; transition: transform .22s, visibility .22s; }
+    #volet.ouvert { transform: none; visibility: visible; }
+    #volet button { display: block; width: 100%; margin: 10px 0; padding: 13px; text-align: left; }
+    #volet #btn-deconnexion, #volet #btn-demandes { display: none; font-size: 1em; padding: 13px; }
+    #volet button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; text-align: center; }
+    #ecran-qr { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1100; align-items: center; justify-content: center; overflow: auto; padding: 16px; box-sizing: border-box; background: rgba(30,40,30,0.55); }
+    #ecran-qr .carte { width: 100%; max-width: 380px; max-height: 100%; overflow: auto; background: #fff; border-radius: 20px; padding: 16px 18px 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); box-sizing: border-box; text-align: center; }
+    #ecran-qr canvas { width: 100%; max-width: 280px; height: auto; border: 1px solid #c8e6c9; border-radius: 8px; }
+    #ecran-qr button { display: block; width: 100%; margin: 6px 0; padding: 11px; }
+    #ecran-qr button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; padding: 8px; }
     .ligne-arbre { display: flex; gap: 6px; align-items: stretch; margin: 8px 14px; }
     .ligne-arbre .ouvrir { flex: 1; text-align: left; padding: 14px; overflow-wrap: anywhere; }
     button.petit { padding: 8px 12px; font-size: 0.9em; }
@@ -107,6 +123,7 @@
 <body>
 
   <div id="page-arbres" style="display:none">
+    <div class="barre-haut"><span></span><button class="burger" onclick="volet.ouvrir()" aria-label="Ouvrir le menu latéral">☰</button></div>
     <h1>Mes arbres</h1>
     <div id="hote-compte-arbres"></div>
     <div id="liste-arbres"></div>
@@ -115,15 +132,16 @@
   </div>
 
   <div id="page-accueil">
-    <p style="margin:0 0 4px"><button onclick="arbres.menu()">🌳 Mes arbres (changer ou créer un arbre)</button></p>
+    <div class="barre-haut">
+      <button class="menu-arbres" onclick="arbres.menu()">🌳 Mes arbres</button>
+      <button class="burger" onclick="volet.ouvrir()" aria-label="Ouvrir le menu latéral">☰</button>
+    </div>
     <h1 id="titre-arbre">Mon arbre généalogique</h1>
     <p id="compteur" style="text-align:center;font-size:1.1em;color:#1b5e20;margin:0"></p>
     <p style="margin:6px 0 0"><button id="ligne-centre" onclick="arbres.choisirCentre()" style="display:none"></button></p>
     <div id="hote-compte-accueil">
       <div id="barre-compte">
         <p id="statut-sync" onclick="if (window.synchro) synchro.ouvrirConnexion()"></p>
-        <p style="margin:2px 0 0"><button id="btn-deconnexion" onclick="if (window.synchro) synchro.deconnecter()">Se déconnecter</button></p>
-        <p style="margin:6px 0 0"><button id="btn-demandes" onclick="if (window.synchro) synchro.ouvrirAdmin()">🔔 Accès à l'arbre</button></p>
       </div>
     </div>
     <div class="menu">
@@ -260,6 +278,30 @@
     </div>
   </div>
 
+  <div id="volet-fond" onclick="volet.fermer()"></div>
+  <aside id="volet" aria-hidden="true">
+    <h2>Menu</h2>
+    <button onclick="volet.qr()">📱 QR code de l'appli</button>
+    <button id="btn-demandes" onclick="volet.fermer(); if (window.synchro) synchro.ouvrirAdmin()">👥 Utilisateurs et accès</button>
+    <button id="btn-deconnexion" onclick="volet.fermer(); if (window.synchro) synchro.deconnecter()">Se déconnecter</button>
+    <button class="lien" onclick="volet.fermer()">Fermer</button>
+  </aside>
+
+  <div id="ecran-qr">
+    <div class="carte">
+      <h2 style="margin-top:0">📱 QR code de l'appli</h2>
+      <canvas id="qr-canvas" width="300" height="300"></canvas>
+      <p id="qr-url" style="font-size:0.85em;overflow-wrap:anywhere;margin:6px 0"></p>
+      <p style="font-size:0.85em;color:#37474f;margin:4px 0">Scanne-le avec l'appareil photo : le site s'ouvre. Sur iPhone : Partager → « Sur l'écran d'accueil » ; sur Android : menu ⋮ → « Installer l'application ».</p>
+      <button type="button" onclick="volet.enregistrer()">💾 Enregistrer l'image</button>
+      <button type="button" onclick="volet.partager()">📤 Partager</button>
+      <button type="button" onclick="volet.copier()">🔗 Copier le lien</button>
+      <button type="button" onclick="volet.imprimer()">🖨 Imprimer</button>
+      <p id="qr-info" style="font-size:0.85em;color:#1b5e20;margin:4px 0;min-height:1.2em"></p>
+      <button type="button" class="lien" onclick="volet.fermerQr()">Fermer</button>
+    </div>
+  </div>
+
   <div id="ecran-centre">
     <div class="carte">
       <h2 style="margin-top:0">🎯 Sur qui centrer l'arbre ?</h2>
@@ -278,6 +320,235 @@
       <button id="dr-annuler" type="button" class="lien">Annuler</button>
     </div>
   </div>
+
+  <script>
+  // ===== Volet latéral + QR code de l'appli (autonome : aucune connexion nécessaire) =====
+  (function () {
+    "use strict";
+    // ---------- encodeur QR (mode octets, correction d'erreur M, versions 1 à 10) ----------
+    const ECC_BLOC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+    const NB_BLOCS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+    const modulesBruts = v => {
+      let r = (16 * v + 128) * v + 64;
+      if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
+      return r;
+    };
+    const motsDonnees = v => Math.floor(modulesBruts(v) / 8) - ECC_BLOC[v] * NB_BLOCS[v];
+    const bit = (x, i) => ((x >>> i) & 1) !== 0;
+    function mul(x, y) { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; }
+    function diviseur(d) {
+      const r = new Array(d).fill(0); r[d - 1] = 1; let racine = 1;
+      for (let i = 0; i < d; i++) { for (let j = 0; j < d; j++) { r[j] = mul(r[j], racine); if (j + 1 < d) r[j] ^= r[j + 1]; } racine = mul(racine, 2); }
+      return r;
+    }
+    function reste(data, div) {
+      const r = div.map(() => 0);
+      for (const b of data) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => { r[i] ^= mul(c, f); }); }
+      return r;
+    }
+
+    function creerQR(texte) {
+      const octets = Array.from(new TextEncoder().encode(texte));
+      let v = 1;
+      for (; ; v++) {
+        if (v > 10) throw new Error("adresse trop longue pour le QR code");
+        if (4 + (v < 10 ? 8 : 16) + octets.length * 8 <= motsDonnees(v) * 8) break;
+      }
+      const bits = [];
+      const pousse = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+      pousse(4, 4); pousse(octets.length, v < 10 ? 8 : 16); octets.forEach(b => pousse(b, 8));
+      const cap = motsDonnees(v) * 8;
+      pousse(0, Math.min(4, cap - bits.length));
+      while (bits.length % 8) bits.push(0);
+      for (let pad = 0xEC; bits.length < cap; pad ^= 0xEC ^ 0x11) pousse(pad, 8);
+      const data = [];
+      for (let i = 0; i < bits.length; i += 8) { let o = 0; for (let j = 0; j < 8; j++) o = (o << 1) | bits[i + j]; data.push(o); }
+
+      // blocs + correction d'erreur Reed-Solomon, puis entrelacement
+      const nb = NB_BLOCS[v], eccLen = ECC_BLOC[v];
+      const brut = Math.floor(modulesBruts(v) / 8);
+      const nbCourts = nb - brut % nb, longCourt = Math.floor(brut / nb);
+      const div = diviseur(eccLen), blocs = [];
+      for (let i = 0, k = 0; i < nb; i++) {
+        const dat = data.slice(k, k + longCourt - eccLen + (i < nbCourts ? 0 : 1));
+        k += dat.length;
+        const ecc = reste(dat, div);
+        if (i < nbCourts) dat.push(0);
+        blocs.push(dat.concat(ecc));
+      }
+      const mots = [];
+      for (let i = 0; i < blocs[0].length; i++) blocs.forEach((b, j) => { if (i !== longCourt - eccLen || j >= nbCourts) mots.push(b[i]); });
+
+      // matrice
+      const n = v * 4 + 17;
+      const m = Array.from({ length: n }, () => new Array(n).fill(false));
+      const fn = Array.from({ length: n }, () => new Array(n).fill(false));
+      const setFn = (x, y, d) => { m[y][x] = d; fn[y][x] = true; };
+      for (let i = 0; i < n; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+      const finder = (cx, cy) => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+          if (x >= 0 && x < n && y >= 0 && y < n) setFn(x, y, d !== 2 && d !== 4);
+        }
+      };
+      finder(3, 3); finder(n - 4, 3); finder(3, n - 4);
+      if (v >= 2) {
+        const na = Math.floor(v / 7) + 2;
+        const pas = Math.ceil((v * 4 + 4) / (na * 2 - 2)) * 2;
+        const pos = [6];
+        for (let p = n - 7; pos.length < na; p -= pas) pos.splice(1, 0, p);
+        for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) {
+          if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setFn(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+      const format = masque => {
+        const d = masque; let r = d;               // niveau M = 00
+        for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+        const b = ((d << 10) | r) ^ 0x5412;
+        for (let i = 0; i <= 5; i++) setFn(8, i, bit(b, i));
+        setFn(8, 7, bit(b, 6)); setFn(8, 8, bit(b, 7)); setFn(7, 8, bit(b, 8));
+        for (let i = 9; i < 15; i++) setFn(14 - i, 8, bit(b, i));
+        for (let i = 0; i < 8; i++) setFn(n - 1 - i, 8, bit(b, i));
+        for (let i = 8; i < 15; i++) setFn(8, n - 15 + i, bit(b, i));
+        setFn(8, n - 8, true);
+      };
+      format(0);
+      if (v >= 7) {
+        let r = v;
+        for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+        const b = (v << 12) | r;
+        for (let i = 0; i < 18; i++) { const c = bit(b, i), a = n - 11 + i % 3, d = Math.floor(i / 3); setFn(a, d, c); setFn(d, a, c); }
+      }
+      let k = 0;
+      for (let droite = n - 1; droite >= 1; droite -= 2) {
+        if (droite === 6) droite = 5;
+        for (let vert = 0; vert < n; vert++) for (let j = 0; j < 2; j++) {
+          const x = droite - j, haut = ((droite + 1) & 2) === 0, y = haut ? n - 1 - vert : vert;
+          if (!fn[y][x] && k < mots.length * 8) { m[y][x] = bit(mots[k >>> 3], 7 - (k & 7)); k++; }
+        }
+      }
+      const masquer = mk => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          let inv;
+          switch (mk) {
+            case 0: inv = (x + y) % 2 === 0; break;
+            case 1: inv = y % 2 === 0; break;
+            case 2: inv = x % 3 === 0; break;
+            case 3: inv = (x + y) % 3 === 0; break;
+            case 4: inv = (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; break;
+            case 5: inv = x * y % 2 + x * y % 3 === 0; break;
+            case 6: inv = (x * y % 2 + x * y % 3) % 2 === 0; break;
+            default: inv = ((x + y) % 2 + x * y % 3) % 2 === 0;
+          }
+          if (!fn[y][x] && inv) m[y][x] = !m[y][x];
+        }
+      };
+      const penalite = () => {
+        let p = 0, sombres = 0;
+        const lignes = [];
+        for (let y = 0; y < n; y++) lignes.push(m[y].map(c => c ? "1" : "0").join(""));
+        for (let x = 0; x < n; x++) lignes.push(m.map(r => r[x] ? "1" : "0").join(""));
+        for (const l of lignes) {
+          let suite = 1;
+          for (let i = 1; i <= n; i++) {
+            if (i < n && l[i] === l[i - 1]) suite++; else { if (suite >= 5) p += 3 + suite - 5; suite = 1; }
+          }
+          for (const motif of ["10111010000", "00001011101"]) { let i = -1; while ((i = l.indexOf(motif, i + 1)) >= 0) p += 40; }
+        }
+        for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) {
+          const c = m[y][x];
+          if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) p += 3;
+        }
+        for (const r of m) for (const c of r) if (c) sombres++;
+        const total = n * n;
+        p += (Math.ceil(Math.abs(sombres * 20 - total * 10) / total) - 1) * 10;
+        return p;
+      };
+      let meilleur = 0, pMin = Infinity;
+      for (let mk = 0; mk < 8; mk++) {
+        masquer(mk); format(mk);
+        const p = penalite();
+        if (p < pMin) { pMin = p; meilleur = mk; }
+        masquer(mk);
+      }
+      masquer(meilleur); format(meilleur);
+      return { n: n, m: m, version: v };
+    }
+
+    function dessiner(canvas, texte, legende) {
+      const qr = creerQR(texte), marge = 4, e = 10;
+      const cote = (qr.n + 2 * marge) * e, bas = legende ? 64 : 0;
+      canvas.width = cote; canvas.height = cote + bas;
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height);
+      g.fillStyle = "#000";
+      for (let y = 0; y < qr.n; y++) for (let x = 0; x < qr.n; x++) if (qr.m[y][x]) g.fillRect((x + marge) * e, (y + marge) * e, e, e);
+      if (legende) {
+        g.fillStyle = "#1b5e20"; g.font = "bold 30px Georgia, serif"; g.textAlign = "center";
+        g.fillText(legende, cote / 2, cote + 28);
+      }
+      return qr;
+    }
+
+    // ---------- volet et fenêtre du QR code ----------
+    const el = id => document.getElementById(id);
+    const adresse = () => { try { return new URL(".", location.href).href; } catch (e) { return location.href; } };
+    function nomFichier() { return "qr-arbre-genealogique.png"; }
+    const versBlob = () => new Promise(res => el("qr-canvas").toBlob(res, "image/png"));
+    const dire = t => { el("qr-info").textContent = t; };
+
+    const volet = {
+      ouvrir() { el("volet").classList.add("ouvert"); el("volet-fond").classList.add("ouvert"); el("volet").setAttribute("aria-hidden", "false"); },
+      fermer() { el("volet").classList.remove("ouvert"); el("volet-fond").classList.remove("ouvert"); el("volet").setAttribute("aria-hidden", "true"); },
+      qr() {
+        volet.fermer();
+        const url = adresse();
+        try { dessiner(el("qr-canvas"), url, "Mon arbre généalogique"); } catch (e) { alert("QR code impossible : " + e.message); return; }
+        el("qr-url").textContent = url;
+        dire("");
+        el("ecran-qr").style.display = "flex";
+      },
+      fermerQr() { el("ecran-qr").style.display = "none"; },
+      async enregistrer() {
+        const blob = await versBlob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = nomFichier();
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        dire("Image enregistrée : " + nomFichier());
+      },
+      async partager() {
+        const url = adresse();
+        try {
+          const blob = await versBlob();
+          const fichier = new File([blob], nomFichier(), { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+            await navigator.share({ files: [fichier], title: "Mon arbre généalogique", text: url });
+          } else if (navigator.share) {
+            await navigator.share({ title: "Mon arbre généalogique", url: url });
+          } else { await volet.copier(); }
+        } catch (e) { if (!e || e.name !== "AbortError") dire("Partage impossible sur cet appareil : utilise « Enregistrer l'image »."); }
+      },
+      async copier() {
+        const url = adresse();
+        try { await navigator.clipboard.writeText(url); dire("Lien copié."); }
+        catch (e) { dire("Copie impossible : recopie le lien affiché."); }
+      },
+      imprimer() {
+        const w = window.open("", "_blank");
+        if (!w) { dire("Fenêtre bloquée : utilise « Enregistrer l'image » puis imprime-la."); return; }
+        w.document.write("<title>QR code</title><body style='margin:0;text-align:center'><img style='width:90%;max-width:600px' src='" + el("qr-canvas").toDataURL("image/png") + "'></body>");
+        w.document.close();
+        w.onload = () => w.print();
+        setTimeout(() => { try { w.print(); } catch (e) {} }, 500);
+      }
+    };
+    document.addEventListener("keydown", e => { if (e.key === "Escape") { volet.fermer(); volet.fermerQr(); } });
+    window.volet = volet;
+    window.qrOutils = { creerQR: creerQR, dessiner: dessiner };
+  })();
+  </script>
 
   <script src="arbres.js"></script>
   <script src="app.js"></script>
