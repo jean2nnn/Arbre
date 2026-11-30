@@ -360,7 +360,7 @@
       else t = "✅ Synchronisé avec l'arbre en ligne";
       z.textContent = t;
       const b = el("btn-deconnexion");
-      if (b) b.style.display = S.user ? "inline-block" : "none";
+      if (b) b.style.display = S.user ? "block" : "none";
     }
 
     // ---------- écran de connexion ----------
@@ -639,10 +639,11 @@
     function majBoutonAdmin() {
       const b = el("btn-demandes");
       if (!b) return;
-      b.style.display = S.admin ? "inline-block" : "none";
+      b.style.display = S.admin ? "block" : "none";
       const n = S.demandes.length;
-      b.textContent = "🔔 Accès à l'arbre" + (n ? " (" + n + " demande" + (n > 1 ? "s" : "") + ")" : "");
+      b.textContent = "👥 Utilisateurs et accès" + (n ? " (" + n + " demande" + (n > 1 ? "s" : "") + ")" : "");
       b.style.background = n ? "#d81b60" : "";
+      document.querySelectorAll(".burger").forEach(x => x.classList.toggle("alerte", !!(S.admin && n)));
       if (window.arbres) { window.arbres.rendreMenu(); window.arbres.pousser(); }   // la gestion des arbres n'apparaît que pour le propriétaire
     }
 
