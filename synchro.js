@@ -324,7 +324,15 @@
         } catch (e) { console.error(e); }
       }, err => console.warn(err)));
       arrets.push(F.onSnapshot(F.doc(S.db, "utilisateurs", email), { includeMetadataChanges: true }, snap => {
-        try { if (window.arbres) window.arbres.centresRecus(email, snap.exists() ? snap.data() : null, !snap.metadata.fromCache); }
+        try {
+          const d = snap.exists() ? snap.data() : null;
+          if (window.regles) window.regles.utilisateur(email, d, !snap.metadata.fromCache);
+          if (window.arbres) window.arbres.centresRecus(email, d, !snap.metadata.fromCache);
+        } catch (e) { console.error(e); }
+      }, err => console.warn(err)));
+      // le message d'accueil (règles d'utilisation)
+      arrets.push(F.onSnapshot(F.doc(S.db, "reglages", "message"), { includeMetadataChanges: true }, snap => {
+        try { if (window.regles) window.regles.message(snap.exists() ? snap.data() : null, !snap.metadata.fromCache); }
         catch (e) { console.error(e); }
       }, err => console.warn(err)));
       if (T) {
@@ -384,6 +392,7 @@
     }
     function masquerEcran() {
       el("ecran-connexion").style.display = "none";
+      if (window.regles) { try { window.regles.verifier(); } catch (e) {} }
       if (window.arbres) { try { window.arbres.verifierCentre(); } catch (e) {} }
     }
 
@@ -486,6 +495,7 @@
     function utilisateurChange(user) {
       S.user = user;
       if (window.arbres) window.arbres.utilisateurChange(user && user.emailVerified ? user.email.toLowerCase() : "");
+      if (window.regles) window.regles.adresseChange(user && user.emailVerified ? user.email.toLowerCase() : "");
       if (!user) {
         arreter();
         if (!S.ignore) montrerEcran("connexion");
@@ -643,6 +653,8 @@
       const n = S.demandes.length;
       b.textContent = "👥 Utilisateurs et accès" + (n ? " (" + n + " demande" + (n > 1 ? "s" : "") + ")" : "");
       b.style.background = n ? "#d81b60" : "";
+      const be = el("btn-edit-regles");
+      if (be) be.style.display = S.admin ? "block" : "none";
       document.querySelectorAll(".burger").forEach(x => x.classList.toggle("alerte", !!(S.admin && n)));
       if (window.arbres) { window.arbres.rendreMenu(); window.arbres.pousser(); }   // la gestion des arbres n'apparaît que pour le propriétaire
     }
@@ -840,6 +852,15 @@
       F.setDoc(F.doc(S.db, "utilisateurs", emailMin()), { centres: { [arbreId]: personneId } }, { merge: true })
         .catch(e => console.warn("point de départ", e));
     }
+    function enregistrerMessage(texte, version) {
+      if (!S.F || !S.user || !S.user.emailVerified) return Promise.reject({ code: "hors-connexion" });
+      return delaiPrive(S.F.setDoc(S.F.doc(S.db, "reglages", "message"), { texte: texte, version: version }), 10000);
+    }
+    function marquerReglesVues(version) {
+      if (!S.F || !S.user || !S.user.emailVerified) return;
+      S.F.setDoc(S.F.doc(S.db, "utilisateurs", emailMin()), { reglesVues: version }, { merge: true })
+        .catch(e => console.warn("règles vues", e));
+    }
     function avantQuitter() {
       if (!S.F || !S.db || !S.user) return Promise.resolve();
       return delaiPrive(S.F.waitForPendingWrites(S.db), 1500).catch(() => {});
@@ -849,6 +870,8 @@
       pousserArbres: pousserArbres,
       supprimerArbre: supprimerArbre,
       enregistrerCentre: enregistrerCentre,
+      enregistrerMessage: enregistrerMessage,
+      marquerReglesVues: marquerReglesVues,
       avantQuitter: avantQuitter,
       estProprietaire: () => !!S.admin,
       connecte: () => !!(S.user && S.user.emailVerified),

@@ -99,7 +99,17 @@
     #volet { position: fixed; top: 0; right: 0; bottom: 0; width: min(300px, 82vw); z-index: 850; background: #fff; box-shadow: -4px 0 14px rgba(0,0,0,0.3); padding: 16px; box-sizing: border-box; overflow: auto; transform: translateX(105%); visibility: hidden; transition: transform .22s, visibility .22s; }
     #volet.ouvert { transform: none; visibility: visible; }
     #volet button { display: block; width: 100%; margin: 10px 0; padding: 13px; text-align: left; }
-    #volet #btn-deconnexion, #volet #btn-demandes { display: none; font-size: 1em; padding: 13px; }
+    #volet #btn-deconnexion, #volet #btn-demandes, #volet #btn-edit-regles { display: none; font-size: 1em; padding: 13px; }
+    #ecran-regles, #ecran-regles-edit { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1050; align-items: center; justify-content: center; padding: 14px; box-sizing: border-box; background: rgba(30,40,30,0.55); }
+    #ecran-regles-edit { z-index: 1120; }
+    #ecran-regles .carte, #ecran-regles-edit .carte { width: 100%; max-width: 460px; max-height: 100%; overflow: auto; background: #fff; border-radius: 20px; padding: 16px 18px 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); box-sizing: border-box; }
+    #regles-texte h3 { margin: 0 0 8px; color: #1b5e20; }
+    #regles-texte h4 { margin: 14px 0 4px; color: #2e7d32; }
+    #regles-texte p { margin: 6px 0; }
+    #regles-texte ul { margin: 4px 0; padding-left: 20px; }
+    #regles-texte li { margin: 4px 0; }
+    #ecran-regles button, #ecran-regles-edit button { display: block; width: 100%; margin: 8px 0; padding: 12px; }
+    #ecran-regles-edit button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; padding: 8px; }
     #volet button.lien { background: none; color: #37474f; box-shadow: none; text-decoration: underline; text-align: center; }
     #ecran-qr { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1100; align-items: center; justify-content: center; overflow: auto; padding: 16px; box-sizing: border-box; background: rgba(30,40,30,0.55); }
     #ecran-qr .carte { width: 100%; max-width: 380px; max-height: 100%; overflow: auto; background: #fff; border-radius: 20px; padding: 16px 18px 10px; box-shadow: 0 4px 14px rgba(0,0,0,0.3); box-sizing: border-box; text-align: center; }
@@ -281,11 +291,34 @@
   <div id="volet-fond" onclick="volet.fermer()"></div>
   <aside id="volet" aria-hidden="true">
     <h2>Menu</h2>
+    <button onclick="regles.relire()">📜 Règles d'utilisation</button>
+    <button id="btn-edit-regles" onclick="regles.editer()">✏️ Modifier le message d'accueil</button>
     <button onclick="volet.qr()">📱 QR code de l'appli</button>
     <button id="btn-demandes" onclick="volet.fermer(); if (window.synchro) synchro.ouvrirAdmin()">👥 Utilisateurs et accès</button>
     <button id="btn-deconnexion" onclick="volet.fermer(); if (window.synchro) synchro.deconnecter()">Se déconnecter</button>
     <button class="lien" onclick="volet.fermer()">Fermer</button>
   </aside>
+
+  <div id="ecran-regles">
+    <div class="carte">
+      <div id="regles-texte"></div>
+      <button id="regles-ok" type="button">J'ai compris</button>
+    </div>
+  </div>
+
+  <div id="ecran-regles-edit">
+    <div class="carte">
+      <h2 style="margin-top:0">✏️ Message d'accueil</h2>
+      <p style="font-size:0.85em;color:#37474f;margin:4px 0">Mise en forme : <code># titre</code>, <code>## sous-titre</code>, <code>- liste</code>, <code>**gras**</code>, <code>*italique*</code>.</p>
+      <textarea id="regles-saisie" rows="14" style="width:100%;box-sizing:border-box;font-size:0.9em"></textarea>
+      <label style="display:block;margin:6px 0"><input type="checkbox" id="regles-relire" style="width:auto;margin-right:8px">Le faire relire à tout le monde (nouvelle version)</label>
+      <p id="regles-edit-info" style="color:#b71c1c;font-size:0.85em;margin:4px 0;min-height:1.1em"></p>
+      <button type="button" onclick="regles.enregistrer()">Enregistrer</button>
+      <button type="button" onclick="regles.apercu()">Aperçu</button>
+      <button type="button" onclick="regles.retablir()">Rétablir le texte d'origine</button>
+      <button type="button" class="lien" onclick="regles.annulerEdition()">Annuler</button>
+    </div>
+  </div>
 
   <div id="ecran-qr">
     <div class="carte">
@@ -547,6 +580,190 @@
     document.addEventListener("keydown", e => { if (e.key === "Escape") { volet.fermer(); volet.fermerQr(); } });
     window.volet = volet;
     window.qrOutils = { creerQR: creerQR, dessiner: dessiner };
+  })();
+  </script>
+
+  <script>
+  // ===== Message d'accueil (règles d'utilisation) : affiché une fois après la création du compte, modifiable par le propriétaire =====
+  (function () {
+    "use strict";
+    const el = id => document.getElementById(id);
+    const lire = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+    const DEFAUT = [
+      "# 👋 Bienvenue dans l'arbre de la famille !",
+      "Ici, on est nombreux à écrire dans le même arbre. Quelques réglages simples évitent que mamie Odile se retrouve en « odile » ou en « ODILE ». Promis, c'est court.",
+      "## ✍️ Écrire les noms",
+      "- **Une majuscule** au début du prénom et du nom : *Jean*, *Martin*. L'appli en met déjà une toute seule, mais ça ne coûte rien de vérifier.",
+      "- **Les particules restent en minuscules** : *Jean de Rohozinski*, *Marie le Goff*, pas « De » ni « Le ».",
+      "- **Les prénoms composés** prennent un tiret et deux majuscules : *Jean-Pierre*.",
+      "- **Pour une femme mariée**, le nom de naissance va dans « nom de jeune fille ». Le nom d'usage reste dans « nom ».",
+      "## 🔍 Chercher avant d'ajouter",
+      "- Avant d'ajouter quelqu'un, tape son nom dans **Rechercher**. Il y est peut-être déjà, et les doublons sont la plaie des arbres.",
+      "## 📅 Les dates",
+      "- **L'année seule suffit**. Le jour et le mois sont facultatifs : mets-les seulement si tu es sûr(e).",
+      "- Pas sûr(e) de la date ? Mets l'année et glisse un petit mot dans la **note** de la personne.",
+      "## 💍 Les couples",
+      "- Un mariage se saisit sur la fiche. Un couple divorcé a sa case « Divorcés » : on ne supprime pas la personne.",
+      "- On peut enregistrer **deux mariages maximum** par personne.",
+      "## 🌳 S'y retrouver",
+      "- Plusieurs arbres existent : choisis le bon dans **🌳 Mes arbres**.",
+      "- Le bouton **🎯 Point de départ** fait s'ouvrir l'arbre sur la personne de ton choix, par exemple toi.",
+      "## ⚠️ Deux choses à retenir",
+      "- **Ce que tu modifies, tout le monde le voit.** Si tu supprimes quelqu'un, il disparaît chez tous. Réfléchis avant de supprimer.",
+      "- **Connecte-toi à Internet pour modifier.** Hors ligne, ça marche, mais tes changements peuvent être perdus s'ils croisent ceux d'un autre.",
+      "**Merci de prendre soin de l'arbre : il vous le rendra bien. 🍂**"
+    ].join("\n");
+
+    let texte = DEFAUT, version = 0, messageConnu = false;
+    let email = "", vu = null, vuConnu = false;
+    const cleVu = () => "reglesVues:" + (email || "local");
+
+    // message mis en cache pour l'ouverture hors ligne
+    try {
+      const c = JSON.parse(lire("reglesMessage") || "null");
+      if (c && typeof c.texte === "string" && typeof c.version === "number") { texte = c.texte; version = c.version; }
+    } catch (e) {}
+
+    // mini mise en forme : # titre, ## sous-titre, - liste, **gras**, *italique*
+    function rendre(src, zone) {
+      zone.innerHTML = "";
+      let ul = null;
+      const enLigne = (parent, t) => {
+        const re = /\*\*(.+?)\*\*|\*(.+?)\*/g;
+        let i = 0, m;
+        while ((m = re.exec(t))) {
+          if (m.index > i) parent.append(t.slice(i, m.index));
+          const e = document.createElement(m[1] ? "b" : "i");
+          e.textContent = m[1] || m[2];
+          parent.appendChild(e);
+          i = m.index + m[0].length;
+        }
+        if (i < t.length) parent.append(t.slice(i));
+      };
+      for (const brut of String(src).split("\n")) {
+        const l = brut.trimEnd();
+        if (/^- /.test(l)) {
+          if (!ul) { ul = document.createElement("ul"); zone.appendChild(ul); }
+          const li = document.createElement("li"); enLigne(li, l.slice(2)); ul.appendChild(li);
+          continue;
+        }
+        ul = null;
+        if (!l.trim()) continue;
+        let e;
+        if (l.startsWith("## ")) { e = document.createElement("h4"); enLigne(e, l.slice(3)); }
+        else if (l.startsWith("# ")) { e = document.createElement("h3"); enLigne(e, l.slice(2)); }
+        else { e = document.createElement("p"); enLigne(e, l); }
+        zone.appendChild(e);
+      }
+    }
+
+    const visible = id => { const e = el(id); return !!(e && getComputedStyle(e).display !== "none"); };
+    const dejaVu = () => vu !== null && vu === version;
+    // vrai quand cette personne n'a plus rien à lire (ou n'est pas connectée) : la question « sur qui centrer ? » peut alors venir
+    const pret = () => !email || (vuConnu && messageConnu && dejaVu());
+
+    function ouvrir(relecture) {
+      rendre(texte, el("regles-texte"));
+      const ok = el("regles-ok");
+      ok.textContent = relecture ? "Fermer" : "J'ai compris";
+      ok.onclick = () => {
+        el("ecran-regles").style.display = "none";
+        if (!relecture) {
+          vu = version;
+          ecrire(cleVu(), String(version));
+          if (window.synchro && window.synchro.marquerReglesVues) window.synchro.marquerReglesVues(version);
+          if (window.arbres) window.arbres.verifierCentre();
+        }
+      };
+      el("ecran-regles").style.display = "flex";
+      el("regles-texte").scrollTop = 0;
+    }
+
+    function verifier() {
+      if (!email || !vuConnu || !messageConnu || dejaVu()) return;
+      if (["ecran-regles", "ecran-connexion", "ecran-admin", "ecran-droits", "ecran-regles-edit"].some(visible)) return;
+      ouvrir(false);
+    }
+
+    // reçu du serveur : le message (ou son absence = texte d'origine)
+    function message(data, serveur) {
+      if (data && typeof data.texte === "string") {
+        texte = data.texte; version = typeof data.version === "number" ? data.version : 0;
+        ecrire("reglesMessage", JSON.stringify({ texte: texte, version: version }));
+        messageConnu = true;
+      } else if (serveur) {
+        texte = DEFAUT; version = 0; messageConnu = true;
+        try { localStorage.removeItem("reglesMessage"); } catch (e) {}
+      }
+      if (visible("ecran-regles") && el("regles-ok").textContent === "Fermer") rendre(texte, el("regles-texte"));
+      verifier();
+    }
+
+    // reçu du serveur : ce que CETTE personne a déjà lu
+    function utilisateur(adresse, data, serveur) {
+      if (adresse !== email) {
+        email = adresse; vu = null; vuConnu = false;
+        const l = parseInt(lire(cleVu()), 10);
+        if (!isNaN(l)) vu = l;
+      }
+      if (data && typeof data.reglesVues === "number") { vu = data.reglesVues; ecrire(cleVu(), String(vu)); }
+      if (serveur || data) vuConnu = true;
+      verifier();
+    }
+    // à la déconnexion
+    function adresseChange(adresse) {
+      if (adresse === email) return;
+      email = adresse; vu = null; vuConnu = false;
+      const l = parseInt(lire(cleVu()), 10);
+      if (!isNaN(l)) vu = l;
+    }
+
+    // ---------- édition (propriétaire) ----------
+    function editer() {
+      if (!window.synchro || !window.synchro.estProprietaire()) return;
+      const volet = window.volet; if (volet) volet.fermer();
+      el("regles-saisie").value = texte;
+      el("regles-relire").checked = true;
+      el("regles-edit-info").textContent = "";
+      el("ecran-regles-edit").style.display = "flex";
+    }
+    function apercu() {
+      rendre(el("regles-saisie").value, el("regles-texte"));
+      el("regles-ok").textContent = "Fermer";
+      el("ecran-regles").style.zIndex = "1200";       // au-dessus de la fenêtre d'édition
+      el("regles-ok").onclick = () => { el("ecran-regles").style.display = "none"; el("ecran-regles").style.zIndex = ""; };
+      el("ecran-regles").style.display = "flex";
+    }
+    async function enregistrer() {
+      const t = el("regles-saisie").value.trim();
+      const info = el("regles-edit-info");
+      if (!t) { info.textContent = "Le message ne peut pas être vide (utilise « Rétablir le texte d'origine »)."; return; }
+      if (t.length > 4000) { info.textContent = "Trop long : " + t.length + " caractères (4000 maximum)."; return; }
+      const relire = el("regles-relire").checked;
+      const v = relire ? Date.now() : version;
+      const avant = vu;
+      if (relire) vu = v;                       // le propriétaire n'a pas besoin de relire son propre message
+      try {
+        await window.synchro.enregistrerMessage(t, v);
+        texte = t; version = v; messageConnu = true;
+        ecrire("reglesMessage", JSON.stringify({ texte: texte, version: version }));
+        if (relire) { ecrire(cleVu(), String(v)); window.synchro.marquerReglesVues(v); }
+        el("ecran-regles-edit").style.display = "none";
+      } catch (e) {
+        vu = avant;
+        info.textContent = "Enregistrement impossible : connecte-toi à Internet (" + ((e && e.code) || "erreur") + ").";
+      }
+    }
+
+    window.regles = {
+      relire() { if (window.volet) window.volet.fermer(); ouvrir(true); },
+      editer: editer, apercu: apercu, enregistrer: enregistrer,
+      retablir() { el("regles-saisie").value = DEFAUT; },
+      annulerEdition() { el("ecran-regles-edit").style.display = "none"; },
+      message: message, utilisateur: utilisateur, adresseChange: adresseChange, verifier: verifier, pret: pret
+    };
   })();
   </script>
 

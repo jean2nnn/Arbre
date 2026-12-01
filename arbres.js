@@ -288,7 +288,8 @@
       if (!courant || plusTard || !personnes.length) return;
       if (centreDepart()) return;
       if (emailCourant && !centresConnus) return;   // on attend de savoir si un point de départ existe déjà en ligne
-      if (ecranVisible("ecran-centre") || ecranVisible("ecran-connexion") || ecranVisible("ecran-admin")) return;
+      if (window.regles && !window.regles.pret()) return;   // d'abord le message d'accueil
+      if (ecranVisible("ecran-centre") || ecranVisible("ecran-connexion") || ecranVisible("ecran-admin") || ecranVisible("ecran-regles")) return;
       choisirCentre();
     }
 
